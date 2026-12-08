@@ -40,7 +40,7 @@ if (build?.attributes.processingState !== 'VALID') throw new Error(`El build ${B
 // The internal group is looked up on every run: recreating it in App Store
 // Connect changes its id. Groups with access to all builds need no assignment.
 const groups = await api(`/v1/apps/${appId}/betaGroups?limit=200`);
-console.log('Grupos de TestFlight:', groups.data.map(group => `${group.attributes.name} [${group.attributes.isInternalGroup ? 'interno' : 'externo'}]`).join(', ') || 'ninguno');
+console.log('Grupos de TestFlight:', groups.data.map(group => `${group.attributes.name} [${group.attributes.isInternalGroup ? "interno" : "externo"} ${group.id}]`).join(', ') || 'ninguno');
 const internalGroups = groups.data.filter(group => group.attributes.isInternalGroup);
 // The build reaches internal testers through Apple even if no group needs an explicit assignment.
 if (!internalGroups.length) console.log('Sin grupo interno con asignación manual');
@@ -76,6 +76,7 @@ if (externalRelease) {
   // fingerprint without putting contact addresses in source code or logs.
   const expectedFingerprints = new Set(["affde18ebb2f1cfa1f2bcc69884362f883e9229fe7104366a6c453e6a27e003e", "0ff4c77d067ddc7f8bf04d9d2a5c95145a95e41cbcb91e409d51c416875c46d1", "fff80e2a0e77d6799f97bbfacbed04ec813b837da408d4b5d7ecafc6a378a9a9", "c7091aa4816d0832c13565273f31c4d661606f85505bcb73763097021e2c56ec", "17daf67972292ca484aa33e1975b18b8471d06feb5fe621dde917f7ac31c12c6"]);
   const fingerprints = testers.data.map(t => createHash('sha256').update(String(t.attributes.email || '').trim().toLowerCase()).digest('hex'));
+  console.log(`Grupo externo configurado: ${group ? group.attributes.name : 'no encontrado en la app'}; testers: ${fingerprints.length}; confirmados presentes: ${fingerprints.filter(f => expectedFingerprints.has(f)).length}`);
   if (!group || group.attributes.isInternalGroup || testers.links?.next ||
       fingerprints.length !== expectedFingerprints.size || new Set(fingerprints).size !== expectedFingerprints.size || fingerprints.some(f => !expectedFingerprints.has(f))) {
     throw new Error('El grupo externo no coincide con las cinco cuentas confirmadas; no se distribuyó la actualización');
