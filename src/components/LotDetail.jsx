@@ -16,6 +16,7 @@ import { Layers, LockKeyhole, Trash2 } from 'lucide-react';
 import { lotSheetHtml } from '@/lib/lotSheet';
 import { printHtml } from '@/lib/catalogs';
 import { toast } from 'sonner';
+import QualityHold from '@/components/QualityHold';
 
 export function PendingLotNotice({ lot }) {
   return lot.pendingStatus ? <p className="text-xs text-amber-800">{lot.pendingStatus === 'conflict' ? 'Requiere revisión de sincronización' : 'Cambios en este dispositivo · pendiente de sincronizar'}</p> : null;
@@ -78,6 +79,7 @@ export default function LotDetail({ lot, bins, availableBins = undefined, printF
       <div className="space-y-4">
         <div className="flex justify-center"><QRLabel code={lot.lot_code} title="Lote" onPrint={printFullSheet ? () => printHtml(lotSheetHtml(lot, bins), `Ficha de lote ${lot.lot_code}`) : undefined} printButtonText={printFullSheet ? "Imprimir ficha completa · A4" : "Imprimir etiqueta"} subtitle={`${lot.producer} · ${lot.variety}`} /></div>
         <div className="flex items-center gap-2 flex-wrap"><StatusBadge status={lot.status} label={Number(lot.workflow_version) === 3 && lot.status === "en_campo" ? "En consolidado" : undefined} />{lot.held && <StatusBadge status="retenido" />}<PendingLotNotice lot={lot} /></div>
+        <QualityHold entity="ReceiptLot" record={lot} onSaved={onUpdated} />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
           <Info label="Productor" value={lot.producer} /><Info label="Variedad" value={lot.variety} />
           <Info label="Procedencia/Cuadro" value={lot.origin} /><Info label="Especie" value={lot.species} />

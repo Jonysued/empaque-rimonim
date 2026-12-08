@@ -31,6 +31,27 @@ este balance automático.
 Verificar con `node scripts/check-traceability.mjs` y
 `node scripts/check-pallet-origins.mjs` (incluidos en `check:app`).
 
+## Correcciones de lógica del flujo (dic-2026)
+
+Aplicar `20261208120000_flow_logic_fixes.sql` antes de desplegar el frontend.
+
+- **Origen por BIN:** el balance de Producción asigna cada vuelco según el
+  productor y la variedad de su BIN. Un consolidado que mezcla productores ya no
+  deja kilos sin asignar. Un lote retenido después de volcar conserva el origen
+  de la fruta ya procesada.
+- **Hora real:** la cola offline envía `x-empaco-occurred-at` con la hora en que
+  se registró la operación en el dispositivo. El servidor la usa para cosecha,
+  consolidado, pesado, playa, vuelco, prefrío, cámaras y salida del despacho,
+  nunca en el futuro, nunca más de 7 días atrás y nunca antes de la etapa anterior
+  del lote. Las apps anteriores siguen enviando sin cabecera y usan la hora del
+  servidor.
+- **Retención por calidad:** Administrador y Supervisor retienen o liberan lotes
+  y pallets desde su ficha, con causa (Catálogos → Causas de retención) y
+  observaciones. Queda historial en el registro y un `QualityHold` por operación.
+  Un lote volcado completo o un pallet cargado en un despacho no se retienen.
+
+Verificar con `node scripts/check-flow-logic-fixes.mjs` (incluido en `check:app`).
+
 React/Vite frontend on Vercel; Supabase Auth and Postgres for users and operational records. Base44 is no longer used at runtime.
 
 ## Setup

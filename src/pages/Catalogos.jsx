@@ -23,6 +23,7 @@ const CATALOG_TYPES = [
   { value: "envase", label: "Envases/Cajas" },
   { value: "marca", label: "Marcas" },
   { value: "cliente", label: "Clientes" },
+  { value: "causa_retencion", label: "Causas de retención" },
 ];
 
 const CONFIG_TABS = [

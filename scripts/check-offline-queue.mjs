@@ -15,7 +15,13 @@ const supabase = {
     if (!navigator.onLine) throw new Error('No se debe renovar la sesión sin conexión');
     return { data: { session: { user: { id: owner } } }, error: null };
   } },
-  rpc: async (rpc, params) => { calls.push({ rpc, params }); return { error: null }; },
+  // Mirrors the PostgREST builder: a promise that also accepts per-request headers.
+  rpc: (rpc, params) => {
+    const call = { rpc, params, headers: {} }; calls.push(call);
+    const request = Promise.resolve({ error: null });
+    request.setHeader = (name, value) => { call.headers[name] = value; return request; };
+    return request;
+  },
   from: table => {
     assert.equal(table, 'records');
     return {
@@ -63,6 +69,7 @@ globalThis.navigator.onLine = true;
 await queue.syncOperations();
 assert.equal(calls.length, 1);
 assert.equal(calls[0].params.p_operation_id, id);
+assert.match(calls[0].headers['x-empaco-occurred-at'], /^\d{4}-\d{2}-\d{2}T/, 'Queued commands send when they happened on the device');
 assert.equal(commands.size, 0);
 await queue.syncOperations();
 assert.equal(calls.length, 1);

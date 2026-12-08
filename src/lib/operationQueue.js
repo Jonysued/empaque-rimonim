@@ -51,7 +51,10 @@ async function drain(ownerId) {
                    lookup.data.data.lot_code === record.lot_code) error = null;
         }
       } else {
-        ({ error, data } = await supabase.rpc(command.rpc, command.params));
+        // The server records when the operation happened on this device, not
+        // when a queued command finally reached it (clamped server-side).
+        ({ error, data } = await supabase.rpc(command.rpc, command.params)
+          .setHeader("x-empaco-occurred-at", command.createdAt));
       }
     } catch (unexpected) {
       if (isConnectionError(unexpected)) return;

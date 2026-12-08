@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import PageInfo from "@/components/PageInfo";
+import QualityHold from "@/components/QualityHold";
 import { Factory, Package, Search } from "lucide-react";
 
 const PALLET_STATUSES = [
@@ -178,6 +179,7 @@ export default function Produccion() {
       {selectedPallet && <PalletDetail
         pallet={selectedPallet}
         onClose={() => setSelectedPallet(null)}
+        onUpdated={refresh}
         onEdit={() => { const p = selectedPallet; setSelectedPallet(null); setFormPallet(p); }}
         onDelete={async () => {
           if (!window.confirm(`¿Eliminar el pallet ${selectedPallet.romaneo_number}?`)) return;
@@ -327,7 +329,7 @@ function PalletForm({ cats, onClose, onSaved, pallet }) {
   );
 }
 
-function PalletDetail({ pallet, onClose, onEdit, onDelete }) {
+function PalletDetail({ pallet, onClose, onEdit, onDelete, onUpdated }) {
   return (
     <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -336,6 +338,7 @@ function PalletDetail({ pallet, onClose, onEdit, onDelete }) {
           <div className="flex justify-center">
             <QRImage code={pallet.pallet_code} size={180} />
           </div>
+          <QualityHold entity="Pallet" record={pallet} onSaved={onUpdated} />
           <div className="rounded border p-3 text-sm space-y-1">
             <p className="font-medium">Origen automático · estimado</p>
             <p>{fifoStatusLabel(pallet.trace_balance?.status)}</p>

@@ -11,7 +11,9 @@ const shipment = {id: 's1', data: {loaded_pallet_ids: ['p1'], total_weight: 800,
 snapshots.set('Pallet', [structuredClone(pallet)]); snapshots.set('Shipment', [structuredClone(shipment)]);
 let failRelatedRead = true, mutations = 0;
 const supabase = {
-  rpc: async (_rpc, params) => {
+  // Mirrors the PostgREST builder: a promise that also accepts per-request headers.
+  rpc(_rpc, params) { const request = this.rpcResult(_rpc, params); request.setHeader = () => request; return request; },
+  rpcResult: async (_rpc, params) => {
     if(_rpc==='station_records'){
       if(failRelatedRead)throw new TypeError('Failed to fetch');
       return {data:[structuredClone(params.p_entity==='Pallet'?pallet:shipment)]};

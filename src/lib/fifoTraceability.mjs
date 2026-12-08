@@ -19,12 +19,15 @@ export function allocateFifoOrigins({lots=[],dumps=[],pallets=[],rates=[]}={}) {
     seenDumps.add(dump.id);return true;
   }).map(dump => {
     const lot=lotMap.get(dump.receipt_lot_id), stamp=time(dump);
-    if(!lot || cancelled(lot) || lot.held || !Number.isFinite(stamp))return null;
+    // A later quality hold blocks new dumps, not fruit that was already processed.
+    if(!lot || cancelled(lot) || !Number.isFinite(stamp))return null;
+    // Each BIN keeps its own producer/variety; a mixed lot only has a joined label.
+    const source={producer:dump.producer || lot.producer,variety:dump.variety || lot.variety};
     const day=sanJuanDay(stamp), rate=rateOrder.find(r => r.effective_date<=day);
     const percent=rate?.discard_percent == null ? NaN : Number(rate.discard_percent);
     const configured=Number.isFinite(percent) && percent>=0 && percent<=100;
     const raw=grams(dump.net_weight), usable=configured ? Math.floor(raw*(10000-Math.round(percent*100))/10000) : 0;
-    return {...dump,lot,stamp,group:key(lot),raw,usable,left:usable,percent:configured?percent:null,rateId:configured?rate.id:null};
+    return {...dump,lot,stamp,group:key(source),raw,usable,left:usable,percent:configured?percent:null,rateId:configured?rate.id:null};
   }).filter(Boolean).sort(compare);
   const pools=new Map();
   for(const supply of supplies) {
