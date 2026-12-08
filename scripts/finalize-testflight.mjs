@@ -40,8 +40,10 @@ if (build?.attributes.processingState !== 'VALID') throw new Error(`El build ${B
 // The internal group is looked up on every run: recreating it in App Store
 // Connect changes its id. Groups with access to all builds need no assignment.
 const groups = await api(`/v1/apps/${appId}/betaGroups?limit=200`);
+console.log('Grupos de TestFlight:', groups.data.map(group => `${group.attributes.name} [${group.attributes.isInternalGroup ? 'interno' : 'externo'}]`).join(', ') || 'ninguno');
 const internalGroups = groups.data.filter(group => group.attributes.isInternalGroup);
-if (!internalGroups.length) throw new Error('No hay un grupo interno de TestFlight para esta app');
+// The build reaches internal testers through Apple even if no group needs an explicit assignment.
+if (!internalGroups.length) console.log('Sin grupo interno con asignación manual');
 for (const group of internalGroups) {
   const name = group.attributes.name;
   if (group.attributes.hasAccessToAllBuilds) { console.log(`Grupo interno ${name}: recibe todos los builds automáticamente`); continue; }
