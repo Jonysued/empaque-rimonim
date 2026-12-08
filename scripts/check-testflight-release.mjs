@@ -16,7 +16,8 @@ let wrong=false,assigned=false,notify=false,mutations=[];
 globalThis.fetch=async (url,opts={})=>{
  const p=new URL(url).pathname;let data;
  if(opts.method!=='GET' && opts.method){mutations.push(p);if(p.includes('/buildBetaDetails/'))notify=true;if(p.includes(group))assigned=true;return {ok:true,status:204};}
- if(p.includes('/apps/'))data=[{id:'build9',attributes:{version:'9',processingState:'VALID'}}];
+ if(p.endsWith('/betaGroups'))data=[{id:internal,attributes:{name:'Equipo',isInternalGroup:true,hasAccessToAllBuilds:false}},{id:group,attributes:{name:'Externo',isInternalGroup:false}}];
+ else if(p.includes('/apps/'))data=[{id:'build9',attributes:{version:'9',processingState:'VALID'}}];
  else if(p.endsWith('/betaTesters'))data=[{attributes:{email:fixtureEmails[0]}},{attributes:{email:wrong?'other@example.invalid':fixtureEmails[1]}},...fixtureEmails.slice(2).map(email=>({attributes:{email}}))];
  else if(p.endsWith('/app'))data={id:'6817152283'};
  else if(p.endsWith('/buildBetaDetail'))data={id:'detail9',attributes:{autoNotifyEnabled:notify,externalBuildState:'BETA_TESTING'}};

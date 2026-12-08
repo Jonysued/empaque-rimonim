@@ -6,7 +6,6 @@ const release = process.env.RELEASE_CONFIG ? JSON.parse(await readFile(process.e
 const BUILD_NUMBER = process.env.BUILD_NUMBER || release.build_number;
 const externalRelease = process.env.RELEASE_EXTERNAL === 'true' || release.external === true;
 const appId = '6817152283';
-const groupId = '7bf1644d-654f-4b28-b62b-fc7f375f68d3';
 if (![APPSTORE_KEY_ID, APPSTORE_ISSUER_ID, APPSTORE_API_KEY_P8_BASE64, BUILD_NUMBER].every(Boolean)) {
   throw new Error('Falta configuración de TestFlight');
 }
@@ -38,23 +37,33 @@ for (let attempt = 0; attempt < 40; attempt++) {
 }
 if (build?.attributes.processingState !== 'VALID') throw new Error(`El build ${BUILD_NUMBER} aún no está procesado`);
 
-const groupPath = `/v1/betaGroups/${groupId}/relationships/builds`;
-const current = await api(groupPath);
-if (!current.data.some(item => item.id === build.id)) {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    try {
-      await api(groupPath, 'POST', { data: [{ type: 'builds', id: build.id }] });
-      break;
-    } catch (error) {
-      if (!String(error).includes('422') || attempt === 19) throw error;
-      console.log('Esperando que Apple habilite la prueba interna');
-      await new Promise(resolve => setTimeout(resolve, 15000));
+// The internal group is looked up on every run: recreating it in App Store
+// Connect changes its id. Groups with access to all builds need no assignment.
+const groups = await api(`/v1/apps/${appId}/betaGroups?limit=200`);
+const internalGroups = groups.data.filter(group => group.attributes.isInternalGroup);
+if (!internalGroups.length) throw new Error('No hay un grupo interno de TestFlight para esta app');
+for (const group of internalGroups) {
+  const name = group.attributes.name;
+  if (group.attributes.hasAccessToAllBuilds) { console.log(`Grupo interno ${name}: recibe todos los builds automáticamente`); continue; }
+  const groupPath = `/v1/betaGroups/${group.id}/relationships/builds`;
+  const current = await api(groupPath);
+  if (!current.data.some(item => item.id === build.id)) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        await api(groupPath, 'POST', { data: [{ type: 'builds', id: build.id }] });
+        break;
+      } catch (error) {
+        // Apple can briefly answer 404/422 right after processing a build.
+        if (!/: (404|422) /.test(String(error)) || attempt === 19) throw error;
+        console.log('Esperando que Apple habilite la prueba interna');
+        await new Promise(resolve => setTimeout(resolve, 15000));
+      }
     }
   }
+  const updated = await api(groupPath);
+  if (!updated.data.some(item => item.id === build.id)) throw new Error(`El build no quedó asignado al grupo ${name}`);
+  console.log(`Build ${BUILD_NUMBER} habilitado en ${name} (${build.id})`);
 }
-const updated = await api(groupPath);
-if (!updated.data.some(item => item.id === build.id)) throw new Error('El build no quedó asignado al grupo');
-console.log(`Build ${BUILD_NUMBER} habilitado en Equipo Rimonim (${build.id})`);
 
 if (externalRelease) {
   const externalGroupId = '10a97d53-d7aa-45a4-b59b-c34eb20cc56e';
