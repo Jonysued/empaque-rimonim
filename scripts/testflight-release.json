@@ -1,6 +1,6 @@
 {
-  "build_number": "29",
+  "build_number": "30",
   "external": true,
-  "what_to_test": "Verificar la presentación de los estados en iPhone, especialmente los textos largos en Consolidado de Lote. Etiquetas con esquinas suaves y mayor espacio para leer el estado completo.",
+  "what_to_test": "Correcciones del flujo: 1) Las operaciones cargadas sin señal guardan la hora real en que se hicieron, no la de sincronización. 2) Administrador y Supervisor pueden retener o liberar por calidad un lote o un pallet desde su ficha, con causa obligatoria; un lote retenido no se puede recibir en playa ni volcar. 3) En Producción, los lotes con BINs de distintos productores asignan bien el origen de los pallets.",
   "verification_attempt": 1
 }
