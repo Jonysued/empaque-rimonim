@@ -71,11 +71,25 @@ if (externalRelease) {
   const externalGroupId = '10a97d53-d7aa-45a4-b59b-c34eb20cc56e';
   // The app's own group list proves the group belongs to this app.
   const group = groups.data.find(item => item.id === externalGroupId);
-  const testers = await api(`/v1/betaGroups/${externalGroupId}/betaTesters?limit=200`);
+  let testers = await api(`/v1/betaGroups/${externalGroupId}/betaTesters?limit=200`);
   // Apple can omit tester names. Match the previously resolved accounts by
   // fingerprint without putting contact addresses in source code or logs.
   const expectedFingerprints = new Set(["affde18ebb2f1cfa1f2bcc69884362f883e9229fe7104366a6c453e6a27e003e", "0ff4c77d067ddc7f8bf04d9d2a5c95145a95e41cbcb91e409d51c416875c46d1", "fff80e2a0e77d6799f97bbfacbed04ec813b837da408d4b5d7ecafc6a378a9a9", "c7091aa4816d0832c13565273f31c4d661606f85505bcb73763097021e2c56ec", "17daf67972292ca484aa33e1975b18b8471d06feb5fe621dde917f7ac31c12c6"]);
-  const fingerprints = testers.data.map(t => createHash('sha256').update(String(t.attributes.email || '').trim().toLowerCase()).digest('hex'));
+  const fingerprintOf = tester => createHash('sha256').update(String(tester.attributes.email || '').trim().toLowerCase()).digest('hex');
+  // Only when the release says so (owner's decision): take testers who are not
+  // among the confirmed accounts out of this group. Their accounts are not deleted.
+  if (release.remove_unconfirmed_testers === true && group && !group.attributes.isInternalGroup && !testers.links?.next) {
+    const present = new Set(testers.data.map(fingerprintOf));
+    const extras = testers.data.filter(tester => !expectedFingerprints.has(fingerprintOf(tester)));
+    if (extras.length && [...expectedFingerprints].every(f => present.has(f))) {
+      await api(`/v1/betaGroups/${externalGroupId}/relationships/betaTesters`, 'DELETE', {
+        data: extras.map(tester => ({ type: 'betaTesters', id: tester.id })),
+      });
+      console.log(`Testers no confirmados quitados del grupo externo: ${extras.length}`);
+      testers = await api(`/v1/betaGroups/${externalGroupId}/betaTesters?limit=200`);
+    }
+  }
+  const fingerprints = testers.data.map(fingerprintOf);
   console.log(`Grupo externo configurado: ${group ? group.attributes.name : 'no encontrado en la app'}; testers: ${fingerprints.length}; confirmados presentes: ${fingerprints.filter(f => expectedFingerprints.has(f)).length}`);
   if (!group || group.attributes.isInternalGroup || testers.links?.next ||
       fingerprints.length !== expectedFingerprints.size || new Set(fingerprints).size !== expectedFingerprints.size || fingerprints.some(f => !expectedFingerprints.has(f))) {
