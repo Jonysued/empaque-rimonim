@@ -1,3 +1,4 @@
+import { validateSelection } from '@/lib/shipmentDisplay.mjs';
 import { subscribeOperationalRefresh } from '@/lib/operationalRefresh.mjs';
 import { WriteButton, CorrectionButton } from '@/components/WriteButton';
 import { canCorrect } from '@/lib/permissions';
@@ -135,10 +136,12 @@ function ShipmentForm({ shipment = null, cats, pallets, onClose, onSaved }) {
     });
   }
 
+  const selection = validateSelection(available, selectedIds, capacity);
   async function handleSubmit(e) {
     e.preventDefault();
     if (!form.load_number.trim()) return setError("Número de carga obligatorio");
     if (!Number.isInteger(capacity) || capacity < 1) return setError("La capacidad debe ser un número entero mayor a cero");
+    if (!shipment && selection.error) return;
     if (capacity < loadedCount) return setError(`La capacidad no puede ser menor a los ${loadedCount} pallets ya cargados`);
     if (shipment && loadedCount > 0 && form.product_type !== shipment.product_type) return setError("No se puede cambiar el producto de una carga con pallets");
     setSaving(true);
@@ -168,7 +171,7 @@ function ShipmentForm({ shipment = null, cats, pallets, onClose, onSaved }) {
         reserved_pallet_ids: [], loaded_pallet_ids: [],
         total_weight: 0, total_packages: 0,
       });
-      const selected = available.filter(p => selectedIds.has(p.id)).slice(0, capacity);
+      const selected = selection.selected;
       const results = selected.length > 0 ? await loadPalletsIntoShipment(created, selected) : [];
       if (created.pendingStatus || results.some(result => result.pending)) toast.warning("Carga guardada en este dispositivo; pendiente de sincronizar");
       onSaved();
@@ -234,11 +237,13 @@ function ShipmentForm({ shipment = null, cats, pallets, onClose, onSaved }) {
                 ))}
               </div>
             )}
+            {selection.error && <p role="alert" className="text-sm text-destructive">{selection.error}</p>}
+            {selection.missing && <Button type="button" variant="outline" onClick={() => setSelectedIds(new Set(selection.selected.map(p => p.id)))}>Quitar los no disponibles</Button>}
             <p className="text-xs text-muted-foreground">Selección: {selectedIds.size}/{capacity} pallets.</p>
           </div>}
           <div className="flex flex-wrap gap-2 justify-end pt-2">
             <Button type="button" variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Guardando…" : shipment ? "Guardar cambios" : "Crear carga"}</Button>
+            <Button type="submit" disabled={saving || (!shipment && Boolean(selection.error))}>{saving ? "Guardando…" : shipment ? "Guardar cambios" : "Crear carga"}</Button>
           </div>
         </form>
       </DialogContent>

@@ -1,5 +1,13 @@
 # Empaque Rimonim — Supabase + Vercel
 
+## Salida y conciliación de pallets
+
+Aplicar `20261214180000_dispatch_balance.sql` después de `20261208120000_flow_logic_fixes.sql` y antes de publicar el cliente. La migración valida las nuevas salidas al confirmar en el servidor, incluidas las que se sincronizan después de trabajar sin conexión. Conserva los despachos históricos.
+
+En Producción, «Descarte por jornada» sugiere el primer día sin cobertura. Un administrador o supervisor debe cargar el porcentaje real vigente para cada período. Ante una diferencia, revisar productor, variedad, fechas, kilos y vuelcos pendientes de sincronización. Después de conciliar, reintentar la salida. El alta de pallets y la carga del transporte pueden continuar mientras tanto.
+
+El estado interno `despachado` del pallet indica carga física. Producción recibe solo la confirmación de salida de su transporte. Sin confirmación verificable, el cliente evita mostrar «Enviado».
+
 ## Lotes de origen de los pallets
 
 La migración `20261020182827_pallet_origin_traceability.sql` incorpora porcentajes

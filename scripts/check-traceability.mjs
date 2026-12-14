@@ -41,3 +41,23 @@ assert.equal(lotTrace(trace,trace.lots[1]).shipments[0].id,'s');
 // San Juan's date, not UTC: 01:00Z is still the previous production day.
 assert.equal(allocateFifoOrigins({rates:[{...rates[0],effective_date:'2026-10-20'}],lots:[lot('a')],dumps:[dump('night','a',1000,'2026-10-20T01:00:00Z')],pallets:[input.pallets[0]]}).p1.status,'pending_discard');
 console.log('PASS: automatic FIFO, shared fresh/aril balance, discard revisions, late sync, producer/variety isolation, event chronology, grams, unknown settings, offline status and lot→pallet→shipment');
+
+import {palletStage,validateSelection} from '../src/lib/shipmentDisplay.mjs';
+{
+  const loaded={id:'p',status:'despachado',shipment_id:'s'};
+  assert.equal(palletStage(loaded,[{id:'s',status:'cargado'}]),'cargado');
+  assert.equal(palletStage(loaded,[{id:'s',status:'enviado',pendingDeparture:true}]),'cargado');
+  assert.equal(palletStage({...loaded,departure_confirmed:true}),'enviado');
+  assert.equal(palletStage({...loaded,departure_confirmed:false}),'cargado');
+  assert.equal(palletStage(loaded),'sin_confirmar');
+  const available=Array.from({length:21},(_,i)=>({id:String(i)}));
+  const ids=new Set(available.map(p=>p.id));
+  const selection=validateSelection(available,ids,20);
+  assert.ok(selection.error);
+  assert.equal(selection.selected.length,21);
+  assert.ok(validateSelection(available.slice(1),ids,21).missing);
+  ids.delete('7');
+  assert.equal(validateSelection(available,ids,20).error,'');
+  assert.ok(validateSelection(available,ids,20).selected.every(p=>p.id!=='7'));
+}
+assert.equal(allocateFifoOrigins({...input,rates:[]}).p1.missing_rate_day,'2026-10-20');

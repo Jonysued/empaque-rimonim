@@ -33,9 +33,9 @@ const sample = (key, id, start, end, extra = {}) => {
 const pending = (key,id,start,now,extra={}) => { const a=timestamp(start); return {key,id,start:a,age:a !== null && a<=now ? now-a : null,...extra}; };
 
 // Pair actual movements, not the pallet's current status. Repeated stays remain distinct.
-export function palletJourney(pallet, movements, shipments, now = Date.now()) {
+export function palletJourney(pallet, movements, shipments, now = Date.now(), cycles = []) {
   const shipment = shipments.find(s => s.id === pallet.shipment_id);
-  const sent = shipment?.status === 'enviado';
+  const sent = shipment?.status === 'enviado' && !shipment.pendingDeparture;
   const events = movements.filter(m => m.unit_type === 'pallet' && m.unit_id === pallet.id && !m.pendingStatus && timestamp(m.occurred_at || m.created_date) !== null)
     .map(m => ({...m, at:timestamp(m.occurred_at || m.created_date)})).sort((a,b) => a.at-b.at || String(a.id).localeCompare(String(b.id)));
   const intervals=[]; const rows=[{id:`created:${pallet.id}`,action:'Creación del pallet',at:timestamp(pallet.created_date),location:'Producción'}];
@@ -86,6 +86,16 @@ export function palletJourney(pallet, movements, shipments, now = Date.now()) {
   }
   const active=!sent && pallet.status!=='anulado';
   const waiting=active ? [pending(state,pallet.id,stateAt,now,{code:pallet.romaneo_number || pallet.pallet_code,location}),pending('palletTotal',pallet.id,pallet.created_date,now)] : [];
+  // Historical cycles are authoritative. Legacy pallets may only carry timestamps.
+  const history = cycles.filter(c => !c.pendingStatus && ['abierto','cerrado'].includes(c.status) && c.pallet_ids?.includes(pallet.id));
+  if (!history.length && pallet.cooling_started_at) {
+    history.push({status:pallet.cooling_finished_at ? 'cerrado' : 'abierto',
+      start_time:pallet.cooling_started_at,end_time:pallet.cooling_finished_at});
+  }
+  for (const cycle of history) {
+    if (cycle.status === 'cerrado') add('cooling',cycle.start_time,cycle.end_time);
+    else if (active) waiting.push(pending('cooling',pallet.id,cycle.start_time,now));
+  }
   return {intervals,rows,waiting,active,dispatch,invalid,missingDispatch:sent && dispatch===null};
 }
 
@@ -136,16 +146,13 @@ export function dashboardMetrics(input, filters={}, now=Date.now()) {
   const ps=pallets.filter(p=>identityMatch(p,{...filters,origin:''}));
   const movementsByPallet=new Map();
   for(const m of movements) { if(!movementsByPallet.has(m.unit_id))movementsByPallet.set(m.unit_id,[]); movementsByPallet.get(m.unit_id).push(m); }
-  const journeys=ps.map(p=>({pallet:p,...palletJourney(p,movementsByPallet.get(p.id)||[],shipments,now)}));
-  const pIntervals=journeys.flatMap(j=>j.intervals),pWaiting=journeys.flatMap(j=>j.waiting);
-  const palletIds=new Set(ps.map(p=>p.id));
-  for(const cycle of data.cycles || []) {
-    for(const id of new Set(cycle.pallet_ids || [])) {
-      if(!palletIds.has(id))continue;
-      if(cycle.status==='cerrado') { const interval=sample('cooling',id,cycle.start_time,cycle.end_time); if(interval)pIntervals.push(interval); }
-      else if(cycle.status==='abierto')pWaiting.push(pending('cooling',id,cycle.start_time,now));
-    }
+  const cyclesByPallet = new Map();
+  for (const cycle of data.cycles || []) for (const id of new Set(cycle.pallet_ids || [])) {
+    if (!cyclesByPallet.has(id)) cyclesByPallet.set(id, []);
+    cyclesByPallet.get(id).push(cycle);
   }
+  const journeys=ps.map(p=>({pallet:p,...palletJourney(p,movementsByPallet.get(p.id)||[],shipments,now,cyclesByPallet.get(p.id))}));
+  const pIntervals=journeys.flatMap(j=>j.intervals),pWaiting=journeys.flatMap(j=>j.waiting);
   // Pending harvest-to-yard measures total elapsed time until receipt, across stations.
   for(const bin of relevantBins) {
     const lot=byLot.get(bin.receipt_lot_id);

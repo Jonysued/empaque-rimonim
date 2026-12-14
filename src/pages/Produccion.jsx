@@ -1,3 +1,4 @@
+import { palletStage } from '@/lib/shipmentDisplay.mjs';
 import { subscribeOperationalRefresh } from '@/lib/operationalRefresh.mjs';
 import { WriteButton, CorrectionButton } from '@/components/WriteButton';
 import { useSearchParams } from "react-router-dom";
@@ -31,7 +32,9 @@ const PALLET_STATUSES = [
   { value: "prefrio_finalizado", label: "Prefrío finalizado" },
   { value: "en_camara", label: "En cámara" },
   { value: "reservado", label: "Reservado" },
-  { value: "despachado", label: "Despachado" },
+  { value: "cargado", label: "Cargado" },
+  { value: "enviado", label: "Enviado" },
+  { value: "sin_confirmar", label: "Salida sin verificar" },
 ];
 
 // Etiqueta de estación donde se encuentra el pallet
@@ -43,7 +46,7 @@ const STATION_ABBREV = {
   prefrio_finalizado: "Prefrío finalizado",
   en_camara: "En cámara",
   reservado: "Para despacho",
-  despachado: "Enviado",
+  sin_confirmar: "Salida sin verificar",
 };
 
 export default function Produccion() {
@@ -61,7 +64,8 @@ export default function Produccion() {
   const [showDiscard, setShowDiscard] = useState(false);
   const [statusFilter, setStatusFilter] = useState("todos");
   const [search, setSearch] = useState("");
-  const filteredPallets = pallets.filter(p => (statusFilter === "todos" || p.status === statusFilter) && (!search.trim() || [p.romaneo_number,p.pallet_code,p.producer,p.variety].some(value => String(value || "").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))));
+  const missingDay = pallets.map(p => p.trace_balance?.missing_rate_day).filter(Boolean).sort()[0];
+  const filteredPallets = pallets.filter(p => (statusFilter === "todos" || palletStage(p) === statusFilter) && (!search.trim() || [p.romaneo_number,p.pallet_code,p.producer,p.variety].some(value => String(value || "").toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))));
 
   async function refresh() {
     const sequence = ++request.current;
@@ -116,6 +120,7 @@ export default function Produccion() {
 
       {loadError && <p role="alert" className="text-sm text-destructive">{loadError}</p>}
       <PageInfo title="Información de producción"><p>El origen se estima automáticamente por orden de vuelco, productor y variedad, descontando el descarte configurado. Podés crear pallets aunque falten vuelcos por sincronizar. No requiere QR ni selección de lotes.</p><p>Los insumos se descuentan al confirmar el pallet. Las operaciones offline esperan su sincronización.</p></PageInfo>
+      {missingDay && <p role="status" className="text-sm text-amber-800">Hay pallets sin origen conciliado. Un administrador o supervisor debe configurar el descarte desde el {missingDay.split('-').reverse().join('/')} en «Descarte por jornada» antes de confirmar la salida.</p>}
       {balanceError && <p role="status" className="text-sm text-amber-700">Balance pendiente: {balanceError}. El palletizado puede continuar.</p>}
       {balanceInfo?.offline && <p role="status" className="text-sm text-amber-700">{balanceInfo.asOf ? `Balance guardado al ${new Date(balanceInfo.asOf).toLocaleString('es-AR')}.` : 'Todavía no hay un balance descargado.'} Se conciliará al recuperar conexión.</p>}
       {loading ? (
@@ -161,7 +166,7 @@ export default function Produccion() {
                           <TableCell>{p.producer || "—"}</TableCell>
                           <TableCell className="text-right">{fmtKg(p.net_weight)}</TableCell>
                           <TableCell className="text-right">{p.package_count || 0}</TableCell>
-                          <TableCell><StatusBadge status={p.status} label={STATION_ABBREV[p.status] || p.status} /></TableCell>
+                          <TableCell><StatusBadge status={palletStage(p)} label={STATION_ABBREV[palletStage(p)] || statusLabel(palletStage(p))} /></TableCell>
                           <TableCell className="text-xs"><p>{fifoStatusLabel(p.trace_balance?.status)}</p><p>{p.trace_balance ? `${fmtKg(p.trace_balance.assigned_kg)} asignados · ${fmtKg(p.trace_balance.shortage_kg)} pendientes` : 'Esperando balance'}</p></TableCell>
                         </TableRow>
                       ))}
@@ -174,7 +179,7 @@ export default function Produccion() {
         </div>
       )}
 
-      {showDiscard && <DiscardForm rates={balanceInfo?.rates || []} onClose={() => setShowDiscard(false)} onSaved={() => {setShowDiscard(false);refresh();}} />}
+      {showDiscard && <DiscardForm missingDay={missingDay} rates={balanceInfo?.rates || []} onClose={() => setShowDiscard(false)} onSaved={() => {setShowDiscard(false);refresh();}} />}
       {formPallet && <PalletForm cats={cats} pallet={formPallet === "new" ? null : formPallet} onClose={() => setFormPallet(null)} onSaved={() => { setFormPallet(null); refresh(); }} />}
       {selectedPallet && <PalletDetail
         pallet={selectedPallet}
@@ -356,7 +361,7 @@ function PalletDetail({ pallet, onClose, onEdit, onDelete, onUpdated }) {
             <Info label="Bultos" value={String(pallet.package_count || 0)} />
             <Info label="Neto" value={fmtKg(pallet.net_weight)} />
             <Info label="Bruto" value={fmtKg(pallet.gross_weight)} />
-            <Info label="Estado" value={statusLabel(pallet.status)} />
+            <Info label="Estado" value={STATION_ABBREV[palletStage(pallet)] || statusLabel(palletStage(pallet))} />
           </div>
           <div className="flex flex-wrap gap-2">
             <PrintRomaneo pallet={pallet} />
@@ -369,8 +374,8 @@ function PalletDetail({ pallet, onClose, onEdit, onDelete, onUpdated }) {
   );
 }
 
-function DiscardForm({rates,onClose,onSaved}) {
-  const [date,setDate]=useState(()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/San_Juan',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
+function DiscardForm({missingDay,rates,onClose,onSaved}) {
+  const [date,setDate]=useState(()=>missingDay || new Intl.DateTimeFormat('en-CA',{timeZone:'America/Argentina/San_Juan',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()));
   const [percent,setPercent]=useState('');const [busy,setBusy]=useState(false);const [error,setError]=useState('');
   async function save(event) {
     event.preventDefault();setError('');

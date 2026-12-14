@@ -1,3 +1,5 @@
+import { palletStage } from '@/lib/shipmentDisplay.mjs';
+import { statusLabel } from '@/components/StatusBadge';
 import PalletJourney from '@/components/PalletJourney';
 import PageInfo from "@/components/PageInfo";
 import React, { useState, useEffect, useRef } from "react";
@@ -22,7 +24,7 @@ export default function Trazabilidad() {
   const [allData, setAllData] = useState({ lots: [], bins: [], dumps: [], runs: [], pallets: [], shipments: [], movements: [] });
 
   async function loadData() {
-        const [lots, bins, dumps, runs, pallets, shipments, movements] = await Promise.all([
+        const [lots, bins, dumps, runs, pallets, shipments, movements, cycles] = await Promise.all([
           base44.entities.ReceiptLot.list(),
           base44.entities.Bin.list(),
           base44.entities.DumpingEvent.list(),
@@ -30,9 +32,10 @@ export default function Trazabilidad() {
           base44.entities.Pallet.list(),
           base44.entities.Shipment.list(),
           base44.entities.MovementEvent.list(),
+          base44.entities.CoolingCycle.list(),
         ]);
     const balance=await productionBalance(pallets);
-    return { lots, bins, dumps, runs, pallets:balance.pallets, shipments, movements, balance };
+    return { lots, bins, dumps, runs, pallets:balance.pallets, shipments, movements, cycles, balance };
   }
 
   async function search(code) {
@@ -116,7 +119,7 @@ function TraceResult({ result, allData }) {
             <TraceSection icon={Package} title="Pallets producidos" items={pallets} render={p => ({
               code: p.romaneo_number, rows: [
                 ["Producto", p.product_type === "fresco" ? "Fresco" : "Arilos"], ["Neto", fmtKg(p.net_weight)],
-                ["Bultos", String(p.package_count || 0)], ["Estado", p.status],
+                ["Bultos", String(p.package_count || 0)], ["Estado", statusLabel(palletStage(p, allData.shipments))],
                 ["Balance de origen",fifoStatusLabel(p.trace_balance?.status)]
               ]
             })} />
@@ -143,16 +146,16 @@ function TraceResult({ result, allData }) {
           <EntityBlock icon={Package} title="Pallet" code={entity.romaneo_number} data={[
             ["Código", entity.pallet_code], ["Producto", entity.product_type === "fresco" ? "Fresco" : "Arilos"],
             ["Neto", fmtKg(entity.net_weight)], ["Bultos", String(entity.package_count || 0)],
-            ["Estado", entity.status], ["Ubicación", entity.location_name || "—"],
+            ["Estado", statusLabel(palletStage(entity, allData.shipments))], ["Ubicación", entity.location_name || "—"],
             ["Creado", entity.created_date ? new Date(entity.created_date).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" }) : "—"],
           ]} />
           {run && <EntityBlock icon={Package} title="Corrida de producción" code={run.run_code} data={[
             ["Línea", run.line], ["Turno", run.shift], ["Fecha", fmtDate(run.date)]
           ]} />}
-          <PalletJourney pallet={entity} movements={allData.movements} shipments={allData.shipments} />
+          <PalletJourney pallet={entity} movements={allData.movements} shipments={allData.shipments} cycles={allData.cycles} />
           <p className="text-sm">{fifoStatusLabel(entity.trace_balance?.status)}{entity.trace_balance ? ` · ${fmtKg(entity.trace_balance.shortage_kg)} pendientes de conciliar` : ''}</p>
           {entity.trace_balance?.allocations.map(a=><p key={a.dump_id} className="text-xs">{a.lot_code}: {fmtKg(a.net_kg)} aprovechables estimados de {fmtKg(a.raw_kg)} volcados · descarte {a.discard_percent}%</p>)}
-          {!lots.length && <p className="text-xs text-amber-700">Sin origen asignable con los vuelcos y porcentajes sincronizados. El pallet puede continuar su recorrido.</p>}
+          {!lots.length && <p className="text-xs text-amber-700">Sin origen asignable con los vuelcos y porcentajes sincronizados. Puede avanzar hasta la carga. Para confirmar la salida se requiere conciliar el origen.</p>}
           <TraceSection icon={Repeat} title="Vuelcos registrados en los lotes de origen" items={dumps} render={d => ({
             code: d.dump_code, rows: [
               ["BINs", d.bins_dumped ?? "—"], ["Kilos", fmtKg(d.net_weight)], ["Lote", d.receipt_lot_code], ["Fecha", fmtDate(d.dump_date)]
