@@ -14,7 +14,7 @@ try {
     select set_config('request.jwt.claim.sub','bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',false);set role authenticated;`);
   const call = async (id,entity,key,action,payload,expected=null) => (await db.query('select public.offline_record_operation($1,$2,$3,$4,$5,$6) result',[id,entity,key,action,JSON.stringify(payload),expected===null?null:JSON.stringify(expected)])).rows[0].result;
   const op='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
-  const pallet={status:'armado',net_weight:500,package_count:240,product_type:'fresco'};
+  const pallet={status:'armado',producer:'A',variety:'Wonderful',net_weight:500,package_count:240,product_type:'fresco'};
   const first=await call(op,'Pallet','offline-pallet','create',pallet);
   assert.match(first.record.data.romaneo_number,/^ROM-/);
   assert.deepEqual(await call(op,'Pallet','offline-pallet','create',pallet),first);
@@ -36,6 +36,12 @@ try {
   const closeId='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaba';
   const expected={status:localLoaded.status,loaded_pallet_ids:localLoaded.loaded_pallet_ids};
   assert.equal(loaded.status,expected.status);
+  await assert.rejects(call(closeId,'Shipment','offline-shipment','dispatch',{seal:'123'},expected),/Faltan 600/);
+  // A delayed sync can reconcile an older dump. Retry the same departure operation.
+  await db.exec(`insert into public.production_discard_rates(effective_date,discard_percent) values('2020-01-01',20);
+    insert into public.records(entity,id,data) values
+    ('ReceiptLot','offline-lot','{"producer":"A","variety":"Wonderful","lot_code":"OFF-L"}'),
+    ('DumpingEvent','offline-dump','{"receipt_lot_id":"offline-lot","net_weight":750,"dump_date":"2021-01-01T12:00:00Z"}');`);
   const departure=await call(closeId,'Shipment','offline-shipment','dispatch',{seal:'123'},expected);
   assert.equal(departure.record.data.status,'enviado');
   assert.ok(departure.record.data.dispatched_at);

@@ -68,3 +68,11 @@ assert.equal(outside.productivity.producedKg,0);assert.equal(outside.productivit
 const noProducer=dashboardMetrics(productivityData,{...filters,producer:'OTHER'},base+16*hour);
 assert.equal(noProducer.productivity.producedKg,0);assert.equal(noProducer.palletTimes.find(r=>r.key==='cooling').count,0);
 console.log('PASS: dashboard sections, harvest cohorts, pallet production, current stock, product groups, effective cooling and detail samples');
+
+const detail=palletJourney({...p,cooling_started_at:time(4),cooling_finished_at:time(7)},movements,ships,base+16*hour,productivityData.cycles);
+assert.equal(detail.intervals.filter(i=>i.key==='cooling').reduce((sum,i)=>sum+i.ms,0),effective.average);
+const legacyCooling=palletJourney({...p,cooling_started_at:time(1),cooling_finished_at:time(2)},[],ships);
+assert.equal(legacyCooling.intervals.find(i=>i.key==='cooling').ms,hour);
+const live=palletJourney({...p,status:'en_tunel',cooling_started_at:time(2)},[],[],base+3*hour);
+assert.equal(live.waiting.find(i=>i.key==='cooling').age,hour);
+assert.ok(!live.intervals.some(i=>i.key==='cooling'));

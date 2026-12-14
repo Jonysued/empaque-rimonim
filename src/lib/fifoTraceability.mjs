@@ -2,7 +2,7 @@ const group = row => [row.producer, row.variety].map(value => String(value || ''
 const key = row => JSON.stringify(group(row));
 const grams = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Math.round(Number(value) * 1000) : 0;
 const time = row => Date.parse(row.dump_date || row.created_date || '');
-const compare = (a,b) => time(a) - time(b) || String(a.id).localeCompare(String(b.id));
+const compare = (a,b) => time(a) - time(b) || (String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0);
 const sanJuanDay = stamp => new Intl.DateTimeFormat('en-CA', {timeZone:'America/Argentina/San_Juan',year:'numeric',month:'2-digit',day:'2-digit'}).format(stamp);
 const cancelled = row => ['anulado','cancelado'].includes(row.status);
 
@@ -59,6 +59,7 @@ export function allocateFifoOrigins({lots=[],dumps=[],pallets=[],rates=[]}={}) {
       : remaining ? pool?.unknownAt<=stamp ? 'pending_discard' : 'pending_dump'
         : provisionalGroups.has(key(pallet)) ? 'pending_sync' : 'balanced_estimate';
     results[pallet.id]={method:'fifo_estimated',status,requested_kg:requested/1000,assigned_kg:(requested-remaining)/1000,
+      missing_rate_day:status==='pending_discard'?sanJuanDay(pool.unknownAt):null,
       shortage_kg:remaining/1000,origin_lots:[...new Set(allocations.map(a=>a.lot_id))],allocations};
   }
   return results;

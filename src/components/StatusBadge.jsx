@@ -54,6 +54,7 @@ const LABELS = {
   despachado: "Despachado",
   liberado: "Liberado de Cámara",
   borrador: "Borrador",
+  sin_confirmar: "Salida sin verificar",
   cargado: "Cargado",
   enviado: "Enviado",
   anulado: "Anulado",

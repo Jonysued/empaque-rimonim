@@ -91,7 +91,7 @@ try {
   await actor('consolidado');const limitedLot=await get('ReceiptLot','lot');
   assert.equal(limitedLot.net_weight,undefined);assert.equal(limitedLot.yard_received_at,undefined);
   assert.ok(limitedLot.field_operations.every(op=>['create','add_bin','close'].includes(op.action)));
-  await actor('produccion');await offline('Pallet','p','create',{pallet_code:'PAL-A',net_weight:900,status:'armado',product_type:'fresco',package_count:240});
+  await actor('produccion');await offline('Pallet','p','create',{pallet_code:'PAL-A',producer:'A',variety:'Wonderful',net_weight:900,status:'armado',product_type:'fresco',package_count:240});
   await assert.rejects(offline('Pallet','p','patch',{net_weight:1000}),/permiso/);
   await actor('prefrio');await cold('ingresar',{location_id:'tunnel',pallet_id:'p'});
   const cycle=(await rpc('cooling_cycle_command',[id(),'iniciar','tunnel',null])).operation_id;
@@ -102,7 +102,27 @@ try {
   await cold('retirar',{location_id:'room',pallet_id:'p'});
   await actor('despacho');await offline('Shipment','shipment','create',{load_number:'1',shipment_code:'DSP-A',status:'borrador',product_type:'fresco',target_capacity:1,loaded_pallet_ids:[],reserved_pallet_ids:[]});
   await rpc('load_pallet_into_shipment',[id(),'shipment','p']);
-  await offline('Shipment','shipment','dispatch',{});
+  const departureFlag=async()=>{
+    await actor('produccion');
+    const pallet=(await rpc('production_balance_inputs',[])).pallets.find(p=>p.id==='p');
+    assert.equal(pallet.shipment_id,undefined);
+    await actor('despacho');
+    return pallet.departure_confirmed;
+  };
+  assert.equal(await departureFlag(),false);
+  const dispatch=()=>offline('Shipment','shipment','dispatch',{});
+  await assert.rejects(dispatch(),/descarte/);
+  const rate=async percent=>{
+    await actor('admin');
+    await db.query("insert into public.production_discard_rates(effective_date,discard_percent) values('2020-01-01',$1)",[percent]);
+    await actor('despacho');
+  };
+  await rate(10);
+  await assert.rejects(dispatch(),/Faltan 90/);
+  assert.equal((await get('Shipment','shipment')).status,'cargado');
+  await rate(0);
+  await dispatch();
+  assert.equal(await departureFlag(),true);
   assert.equal((await get('Shipment','shipment')).status,'enviado');
   await assert.rejects(offline('Shipment','shipment','patch',{client:'changed'}),/permiso/);
 
